@@ -35,8 +35,8 @@ class Settings(BaseSettings):
     # PayTechUZ & FastAPI webhook (used from Stage 9)
     paytech_merchant_id: str = ""
     paytech_secret_key: SecretStr = SecretStr("")
-    paytech_sandbox: bool = True
-    webhook_host: str = "0.0.0.0"
+    paytech_sandbox: bool = False
+    webhook_host: str = "127.0.0.1"
     webhook_port: int = Field(default=8080, ge=1, le=65535)
 
     @field_validator("bot_token")

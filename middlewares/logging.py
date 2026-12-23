@@ -69,10 +69,13 @@ class MetaLoggingMiddleware(BaseMiddleware):
             raise
 
         elapsed_ms = (time.perf_counter() - started) * 1000
-        logger.info(
-            "user_id=%s action=%s status=ok elapsed_ms=%.1f",
+        status = str(data.get("log_status", "ok"))
+        log_fn = logger.warning if status == "throttled" else logger.info
+        log_fn(
+            "user_id=%s action=%s status=%s elapsed_ms=%.1f",
             user_id,
             action,
+            status,
             elapsed_ms,
         )
         return result

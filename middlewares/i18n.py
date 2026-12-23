@@ -33,7 +33,7 @@ class I18nMiddleware(BaseMiddleware):
         data: dict[str, Any],
     ) -> Any:
         db: Database = data["db"]
-        users_repo = UsersRepository(db.connection)
+        users_repo = UsersRepository(db)
         data["users_repo"] = users_repo
 
         lang = self._default_language

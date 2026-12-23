@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-import logging
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, TelegramObject, Update, User as TelegramUser
-
-logger = logging.getLogger("bot.throttle")
 
 _MAX_TRACKED_USERS = 10_000
 _STALE_AFTER_SECONDS = 60.0
@@ -46,7 +43,7 @@ class ThrottlingMiddleware(BaseMiddleware):
 
         last = self._last_seen.get(tg_user.id)
         if last is not None and (now - last) < self._min_interval:
-            logger.warning("user_id=%s status=throttled", tg_user.id)
+            data["log_status"] = "throttled"
             callback = event.callback_query if isinstance(event, Update) else event
             if isinstance(callback, CallbackQuery):
                 await callback.answer("Too many requests. Please wait.", show_alert=False)

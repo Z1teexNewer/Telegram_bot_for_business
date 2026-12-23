@@ -1,7 +1,12 @@
 from __future__ import annotations
 
-PRAGMAS: tuple[str, ...] = (
+INIT_PRAGMAS: tuple[str, ...] = (
     "PRAGMA journal_mode = WAL;",
+    "PRAGMA busy_timeout = 5000;",
+    "PRAGMA foreign_keys = ON;",
+)
+
+SESSION_PRAGMAS: tuple[str, ...] = (
     "PRAGMA busy_timeout = 5000;",
     "PRAGMA foreign_keys = ON;",
 )

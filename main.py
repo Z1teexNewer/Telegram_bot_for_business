@@ -35,8 +35,8 @@ async def main() -> None:
         raise SystemExit(1) from exc
 
     db = Database(settings.db_path)
-    journal_mode = await db.connect()
-    logger.info("Database connected (path=%s, journal_mode=%s)", settings.db_path, journal_mode)
+    journal_mode = await db.init()
+    logger.info("Database initialized (path=%s, journal_mode=%s)", settings.db_path, journal_mode)
 
     bot = Bot(token=settings.bot_token.get_secret_value())
     dp = Dispatcher(storage=MemoryStorage())
@@ -56,7 +56,6 @@ async def main() -> None:
         await dp.start_polling(bot)
     finally:
         await bot.session.close()
-        await db.close()
         logger.info("Bot stopped.")
 
 
