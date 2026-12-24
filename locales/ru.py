@@ -11,4 +11,10 @@ TEXTS: dict[str, str] = {
     "btn_lang_ru": "Русский",
     "btn_lang_uz": "O'zbekcha",
     "coming_soon": "Этот раздел скоро будет добавлен.",
+    "catalog_title": "Каталог товаров и услуг. Выберите позицию:",
+    "catalog_empty": "Каталог пока пуст. Загляните позже.",
+    "product_not_found": "Товар не найден или снят с продажи.",
+    "btn_back": "← Назад",
+    "btn_back_to_catalog": "← К каталогу",
+    "label_price": "Цена",
 }

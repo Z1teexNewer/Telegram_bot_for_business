@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from config import load_settings
 from db import Database
+from handlers.catalog import router as catalog_router
 from handlers.start import router as start_router
 from middlewares.i18n import I18nMiddleware
 from middlewares.logging import MetaLoggingMiddleware
@@ -39,20 +40,21 @@ async def main() -> None:
     logger.info("Database initialized (path=%s, journal_mode=%s)", settings.db_path, journal_mode)
 
     bot = Bot(token=settings.bot_token.get_secret_value())
-    dp = Dispatcher(storage=MemoryStorage())
-    dp["db"] = db
-    dp.update.middleware(MetaLoggingMiddleware())
-    dp.update.middleware(ThrottlingMiddleware(rate_limit_rps=settings.rate_limit_rps))
-    dp.update.middleware(I18nMiddleware(default_language=settings.default_language))
-    dp.include_router(start_router)
-
-    logger.info(
-        "Starting bot (admins=%d, default_lang=%s)",
-        len(settings.admin_ids),
-        settings.default_language,
-    )
-
     try:
+        dp = Dispatcher(storage=MemoryStorage())
+        dp["db"] = db
+        dp.update.middleware(MetaLoggingMiddleware())
+        dp.update.middleware(ThrottlingMiddleware(rate_limit_rps=settings.rate_limit_rps))
+        dp.update.middleware(I18nMiddleware(default_language=settings.default_language))
+        dp.include_router(catalog_router)
+        dp.include_router(start_router)
+
+        logger.info(
+            "Starting bot (admins=%d, default_lang=%s)",
+            len(settings.admin_ids),
+            settings.default_language,
+        )
+
         await dp.start_polling(bot)
     finally:
         await bot.session.close()

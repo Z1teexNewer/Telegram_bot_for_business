@@ -73,7 +73,21 @@ async def switch_language(
     await callback.answer(texts["language_updated"])
 
 
-@router.callback_query(MenuCallback.filter(F.action.in_({"catalog", "lead"})))
+@router.callback_query(MenuCallback.filter(F.action == "home"))
+async def back_to_main_menu(
+    callback: CallbackQuery,
+    texts: dict[str, str],
+) -> None:
+    if isinstance(callback.message, Message):
+        await callback.message.edit_text(
+            texts["welcome"],
+            reply_markup=main_menu_kb(texts),
+            parse_mode=None,
+        )
+    await callback.answer()
+
+
+@router.callback_query(MenuCallback.filter(F.action == "lead"))
 async def menu_placeholder(
     callback: CallbackQuery,
     texts: dict[str, str],
