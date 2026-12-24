@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from aiogram import F, Router
 from aiogram.filters import CommandStart
+from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from db.repositories.users import UsersRepository
@@ -14,9 +15,11 @@ router = Router(name="start")
 @router.message(CommandStart())
 async def cmd_start(
     message: Message,
+    state: FSMContext,
     users_repo: UsersRepository,
     lang: str,
 ) -> None:
+    await state.clear()
     if message.from_user is not None:
         user = await users_repo.upsert(
             user_id=message.from_user.id,
@@ -85,11 +88,3 @@ async def back_to_main_menu(
             parse_mode=None,
         )
     await callback.answer()
-
-
-@router.callback_query(MenuCallback.filter(F.action == "lead"))
-async def menu_placeholder(
-    callback: CallbackQuery,
-    texts: dict[str, str],
-) -> None:
-    await callback.answer(texts["coming_soon"], show_alert=False)

@@ -1,61 +1,36 @@
 from __future__ import annotations
 
+import re
+
 from aiogram import Bot, F, Router
-from aiogram.filters import Command
-from aiogram.filters.callback_data import CallbackData
+from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, Message
 
 from db import Database
 from db.repositories.leads import LeadsRepository
 from db.repositories.users import UsersRepository
 from keyboards.common import MenuCallback, main_menu_kb
+from keyboards.lead import LeadActionCallback, lead_cancel_kb, lead_skip_cancel_kb
 from services.leads import notify_admins
 from states.lead import LeadForm
 
 router = Router(name="lead")
 
 _MAX_NAME_LEN = 120
-_MAX_PHONE_LEN = 25
 _MAX_TASK_LEN = 1000
 _MAX_BUDGET_LEN = 120
 _MAX_COMMENT_LEN = 1000
+_PHONE_RE = re.compile(r"^[+\d][\d\s\-()]{6,24}$")
 
-
-class LeadActionCallback(CallbackData, prefix="lead"):
-    action: str
-
-
-def _cancel_kb(texts: dict[str, str]) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=texts["btn_cancel"],
-                    callback_data=LeadActionCallback(action="cancel").pack(),
-                )
-            ]
-        ]
-    )
-
-
-def _skip_cancel_kb(texts: dict[str, str]) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=texts["btn_skip"],
-                    callback_data=LeadActionCallback(action="skip").pack(),
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    text=texts["btn_cancel"],
-                    callback_data=LeadActionCallback(action="cancel").pack(),
-                )
-            ],
-        ]
-    )
+_STATE_TO_STEP = {
+    LeadForm.name.state: "name",
+    LeadForm.phone.state: "phone",
+    LeadForm.task.state: "task",
+    LeadForm.budget.state: "budget",
+    LeadForm.attachment.state: "attachment",
+    LeadForm.comment.state: "comment",
+}
 
 
 def _extract_attachment(message: Message) -> tuple[str, str] | None:
@@ -73,8 +48,10 @@ def _extract_attachment(message: Message) -> tuple[str, str] | None:
 
 
 def _is_valid_phone(raw: str) -> bool:
+    if not _PHONE_RE.fullmatch(raw):
+        return False
     digits = sum(1 for ch in raw if ch.isdigit())
-    return 7 <= digits <= 15 and len(raw) <= _MAX_PHONE_LEN
+    return 7 <= digits <= 15
 
 
 async def _finalize_lead(
@@ -93,7 +70,6 @@ async def _finalize_lead(
     comment: str,
 ) -> None:
     data = await state.get_data()
-    await state.clear()
 
     await users_repo.upsert(
         user_id=user_id,
@@ -113,6 +89,7 @@ async def _finalize_lead(
         attachment_type=data.get("attachment_type"),
         comment=comment,
     )
+    await state.clear()
 
     await notify_admins(bot, admin_ids, lead, username)
     await message.answer(
@@ -133,7 +110,7 @@ async def start_lead_from_menu(
     if isinstance(callback.message, Message):
         await callback.message.answer(
             texts["lead_ask_name"],
-            reply_markup=_cancel_kb(texts),
+            reply_markup=lead_cancel_kb(texts, step="name"),
             parse_mode=None,
         )
     await callback.answer()
@@ -159,9 +136,16 @@ async def cancel_lead_cmd(
 @router.callback_query(LeadActionCallback.filter(F.action == "cancel"))
 async def cancel_lead_cb(
     callback: CallbackQuery,
+    callback_data: LeadActionCallback,
     state: FSMContext,
     texts: dict[str, str],
 ) -> None:
+    current_state = await state.get_state()
+    current_step = _STATE_TO_STEP.get(current_state or "")
+    if current_step != callback_data.step:
+        await callback.answer()
+        return
+
     await state.clear()
     if isinstance(callback.message, Message):
         await callback.message.answer(
@@ -182,7 +166,7 @@ async def process_name(
     if len(name) < 2 or len(name) > _MAX_NAME_LEN:
         await message.answer(
             texts["lead_invalid_name"],
-            reply_markup=_cancel_kb(texts),
+            reply_markup=lead_cancel_kb(texts, step="name"),
             parse_mode=None,
         )
         return
@@ -190,7 +174,7 @@ async def process_name(
     await state.set_state(LeadForm.phone)
     await message.answer(
         texts["lead_ask_phone"],
-        reply_markup=_cancel_kb(texts),
+        reply_markup=lead_cancel_kb(texts, step="phone"),
         parse_mode=None,
     )
 
@@ -207,7 +191,7 @@ async def process_phone(
     if not _is_valid_phone(raw_phone):
         await message.answer(
             texts["lead_invalid_phone"],
-            reply_markup=_cancel_kb(texts),
+            reply_markup=lead_cancel_kb(texts, step="phone"),
             parse_mode=None,
         )
         return
@@ -215,7 +199,7 @@ async def process_phone(
     await state.set_state(LeadForm.task)
     await message.answer(
         texts["lead_ask_task"],
-        reply_markup=_cancel_kb(texts),
+        reply_markup=lead_cancel_kb(texts, step="task"),
         parse_mode=None,
     )
 
@@ -230,7 +214,7 @@ async def process_task(
     if len(task) < 3 or len(task) > _MAX_TASK_LEN:
         await message.answer(
             texts["lead_invalid_task"],
-            reply_markup=_cancel_kb(texts),
+            reply_markup=lead_cancel_kb(texts, step="task"),
             parse_mode=None,
         )
         return
@@ -238,7 +222,7 @@ async def process_task(
     await state.set_state(LeadForm.budget)
     await message.answer(
         texts["lead_ask_budget"],
-        reply_markup=_cancel_kb(texts),
+        reply_markup=lead_cancel_kb(texts, step="budget"),
         parse_mode=None,
     )
 
@@ -253,7 +237,7 @@ async def process_budget(
     if not budget or len(budget) > _MAX_BUDGET_LEN:
         await message.answer(
             texts["lead_invalid_budget"],
-            reply_markup=_cancel_kb(texts),
+            reply_markup=lead_cancel_kb(texts, step="budget"),
             parse_mode=None,
         )
         return
@@ -261,12 +245,15 @@ async def process_budget(
     await state.set_state(LeadForm.attachment)
     await message.answer(
         texts["lead_ask_attachment"],
-        reply_markup=_skip_cancel_kb(texts),
+        reply_markup=lead_skip_cancel_kb(texts, step="attachment"),
         parse_mode=None,
     )
 
 
-@router.callback_query(LeadForm.attachment, LeadActionCallback.filter(F.action == "skip"))
+@router.callback_query(
+    LeadForm.attachment,
+    LeadActionCallback.filter((F.action == "skip") & (F.step == "attachment")),
+)
 async def skip_attachment(
     callback: CallbackQuery,
     state: FSMContext,
@@ -277,7 +264,7 @@ async def skip_attachment(
     if isinstance(callback.message, Message):
         await callback.message.answer(
             texts["lead_ask_comment"],
-            reply_markup=_skip_cancel_kb(texts),
+            reply_markup=lead_skip_cancel_kb(texts, step="comment"),
             parse_mode=None,
         )
     await callback.answer()
@@ -293,7 +280,7 @@ async def process_attachment(
     if attachment is None:
         await message.answer(
             texts["lead_invalid_attachment"],
-            reply_markup=_skip_cancel_kb(texts),
+            reply_markup=lead_skip_cancel_kb(texts, step="attachment"),
             parse_mode=None,
         )
         return
@@ -302,12 +289,15 @@ async def process_attachment(
     await state.set_state(LeadForm.comment)
     await message.answer(
         texts["lead_ask_comment"],
-        reply_markup=_skip_cancel_kb(texts),
+        reply_markup=lead_skip_cancel_kb(texts, step="comment"),
         parse_mode=None,
     )
 
 
-@router.callback_query(LeadForm.comment, LeadActionCallback.filter(F.action == "skip"))
+@router.callback_query(
+    LeadForm.comment,
+    LeadActionCallback.filter((F.action == "skip") & (F.step == "comment")),
+)
 async def skip_comment(
     callback: CallbackQuery,
     bot: Bot,
@@ -353,7 +343,7 @@ async def process_comment(
     if len(comment) > _MAX_COMMENT_LEN:
         await message.answer(
             texts["lead_invalid_comment"],
-            reply_markup=_skip_cancel_kb(texts),
+            reply_markup=lead_skip_cancel_kb(texts, step="comment"),
             parse_mode=None,
         )
         return
@@ -370,4 +360,37 @@ async def process_comment(
         username=message.from_user.username,
         full_name=message.from_user.full_name,
         comment=comment,
+    )
+
+
+@router.callback_query(LeadActionCallback.filter(F.action == "skip"))
+async def ignore_stale_skip(callback: CallbackQuery) -> None:
+    await callback.answer()
+
+
+@router.message(
+    StateFilter(
+        LeadForm.name,
+        LeadForm.phone,
+        LeadForm.task,
+        LeadForm.budget,
+        LeadForm.comment,
+    )
+)
+async def expect_text_fallback(
+    message: Message,
+    state: FSMContext,
+    texts: dict[str, str],
+) -> None:
+    current_state = await state.get_state()
+    step = _STATE_TO_STEP.get(current_state or "", "name")
+    markup = (
+        lead_skip_cancel_kb(texts, step=step)
+        if step == "comment"
+        else lead_cancel_kb(texts, step=step)
+    )
+    await message.answer(
+        texts["lead_expect_text"],
+        reply_markup=markup,
+        parse_mode=None,
     )

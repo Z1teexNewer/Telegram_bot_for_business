@@ -33,4 +33,5 @@ TEXTS: dict[str, str] = {
     "lead_invalid_comment": "Izoh 1000 belgidan oshmasligi kerak.",
     "lead_saved": "Rahmat! Sizning #{lead_id} arizangiz qabul qilindi. Tez orada siz bilan bog'lanamiz.",
     "lead_cancelled": "Ariza to'ldirish bekor qilindi.",
+    "lead_expect_text": "Iltimos, javobni matn ko'rinishida yuboring.",
 }

@@ -48,9 +48,9 @@ async def main() -> None:
         dp.update.middleware(MetaLoggingMiddleware())
         dp.update.middleware(ThrottlingMiddleware(rate_limit_rps=settings.rate_limit_rps))
         dp.update.middleware(I18nMiddleware(default_language=settings.default_language))
+        dp.include_router(start_router)
         dp.include_router(catalog_router)
         dp.include_router(lead_router)
-        dp.include_router(start_router)
 
         logger.info(
             "Starting bot (admins=%d, default_lang=%s)",
