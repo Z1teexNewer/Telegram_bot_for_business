@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from config import load_settings
 from db import Database
 from handlers.catalog import router as catalog_router
+from handlers.lead_fsm import router as lead_router
 from handlers.start import router as start_router
 from middlewares.i18n import I18nMiddleware
 from middlewares.logging import MetaLoggingMiddleware
@@ -43,10 +44,12 @@ async def main() -> None:
     try:
         dp = Dispatcher(storage=MemoryStorage())
         dp["db"] = db
+        dp["admin_ids"] = settings.admin_ids
         dp.update.middleware(MetaLoggingMiddleware())
         dp.update.middleware(ThrottlingMiddleware(rate_limit_rps=settings.rate_limit_rps))
         dp.update.middleware(I18nMiddleware(default_language=settings.default_language))
         dp.include_router(catalog_router)
+        dp.include_router(lead_router)
         dp.include_router(start_router)
 
         logger.info(
